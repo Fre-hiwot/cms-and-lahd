@@ -1,0 +1,21 @@
+.editor-area-wrapper {
+  border: 1px solid #ddd;
+  padding: 10px;
+  border-radius: 6px;
+  min-height: 140px;
+}
+
+/* TipTap editable area */
+.editor-area .ProseMirror {
+  min-height: 120px;
+  outline: none;
+}
+
+/* REAL placeholder styling (TipTap system) */
+.editor-area .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #aaa;
+  float: left;
+  pointer-events: none;
+  height: 0;
+}

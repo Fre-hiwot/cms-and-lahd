@@ -10,9 +10,11 @@ export default function UserDashboard() {
     notifications: 0,
   });
 
-  const [recentContracts, setRecentContracts] = useState([]);
-  const [recentRequests, setRecentRequests] = useState([]);
+  const [contracts, setContracts] = useState([]);
+  const [requests, setRequests] = useState([]);
+
   const [loading, setLoading] = useState(true);
+  const [activeView, setActiveView] = useState("dashboard");
 
   useEffect(() => {
     async function fetchDashboard() {
@@ -20,65 +22,46 @@ export default function UserDashboard() {
         const token = localStorage.getItem("token");
 
         if (!token) {
-          console.error("No token found");
           setLoading(false);
           return;
         }
 
         // =========================
-        // FETCH CONTRACTS
+        // CONTRACTS
         // =========================
-        const contractsRes = await fetch("/api/cms/contracts/requests", {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+        const contractsRes = await fetch("/api/cms/contracts", {
+          headers: { Authorization: `Bearer ${token}` },
         });
 
-        let contractsData = { data: [] };
+        const contractsData = await contractsRes.json();
 
-        try {
-          const text = await contractsRes.text();
-          contractsData = text ? JSON.parse(text) : { data: [] };
-        } catch (e) {
-          console.error("Contracts JSON error:", e);
-        }
+        const allContracts = contractsData.data || [];
+
+        // ONLY REAL CONTRACTS
+        const validContracts = allContracts.filter(
+          (c) => c.status === "Rejected" || c.status === "Approved"
+        );
 
         // =========================
-        // FETCH REQUESTS
+        // REQUESTS
         // =========================
-        const requestsRes = await fetch("/api/lahd/requests", {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+        const requestsRes = await fetch("/api/lahd", {
+          headers: { Authorization: `Bearer ${token}` },
         });
 
-        let requestsData = { data: [] };
+        const requestsData = await requestsRes.json();
+        const allRequests = requestsData.data || [];
 
-        try {
-          const text = await requestsRes.text();
-          requestsData = text ? JSON.parse(text) : { data: [] };
-        } catch (e) {
-          console.error("Requests JSON error:", e);
-        }
-
-        // =========================
-        // UPDATE STATE
-        // =========================
-        const contracts = contractsData.data || [];
-        const requests = requestsData.data || [];
-
-        setRecentContracts(contracts.slice(0, 5));
-        setRecentRequests(requests.slice(0, 5));
+        setContracts(allContracts);
+        setRequests(allRequests);
 
         setSummary({
-          contracts: contracts.length,
-          requests: requests.length,
+          contracts: validContracts.length,
+          requests: allRequests.length,
           notifications: 0,
         });
       } catch (err) {
-        console.error("Dashboard fetch failed:", err);
+        console.error(err);
       } finally {
         setLoading(false);
       }
@@ -89,70 +72,117 @@ export default function UserDashboard() {
 
   if (loading) return <p>Loading dashboard...</p>;
 
-  return (
-    <div style={{ padding: "20px" }}>
-      <h1>User Dashboard</h1>
+  // =========================
+  // DASHBOARD VIEW
+  // =========================
+  if (activeView === "dashboard") {
+    return (
+      <div style={{ padding: "20px" }}>
+        <h1>User Dashboard</h1>
 
-      {/* SUMMARY */}
-      <div style={{ display: "flex", gap: "10px" }}>
-        <Card title="My Contracts" value={summary.contracts} />
-        <Card title="Legal Requests" value={summary.requests} />
-        <Card title="Notifications" value={summary.notifications} />
+        {/* CARDS (CLICKABLE) */}
+        <div style={{ display: "flex", gap: "10px" }}>
+          <Card
+            title="My Contracts"
+            value={summary.contracts}
+            onClick={() => setActiveView("contracts")}
+          />
+          <Card
+            title="Legal Requests"
+            value={summary.requests}
+            onClick={() => setActiveView("requests")}
+          />
+          <Card
+            title="Notifications"
+            value={summary.notifications}
+            onClick={() => setActiveView("notifications")}
+          />
+        </div>
+
+        {/* LINKS */}
+        <div style={{ marginTop: "20px" }}>
+          <Link href="/dashboard/contracts">📄 Contracts Page</Link>
+          <br />
+          <Link href="/dashboard/lahd">⚖️ Legal Advisory Page</Link>
+        </div>
       </div>
+    );
+  }
 
-      {/* NAVIGATION */}
-      <div style={{ marginTop: "20px" }}>
-        <Link href="/dashboard/contracts">📄 Contracts</Link>
-        <br />
-        <Link href="/dashboard/lahd">⚖️ Legal Advisory</Link>
-      </div>
+  // =========================
+  // CONTRACT VIEW
+  // =========================
+  if (activeView === "contracts") {
+    return (
+      <div style={{ padding: "20px" }}>
+        <button onClick={() => setActiveView("dashboard")}>
+          ⬅ Back
+        </button>
 
-      {/* RECENT CONTRACTS */}
-      <div style={{ marginTop: "20px" }}>
-        <h3>Recent Contracts</h3>
+        <h2>My Contracts</h2>
 
-        {recentContracts.length === 0 ? (
+        {contracts.length === 0 ? (
           <p>No contracts found</p>
         ) : (
-          <ul>
-            {recentContracts.map((c) => (
-              <li key={c.id}>
-                <strong>{c.title}</strong> ({c.status || "pending"})
-              </li>
-            ))}
-          </ul>
+          contracts.map((c) => (
+            <div key={c.id} style={box}>
+              <h3>{c.title}</h3>
+              <p>Status: {c.status}</p>
+              <p>{c.description}</p>
+            </div>
+          ))
         )}
       </div>
+    );
+  }
 
-      {/* RECENT REQUESTS */}
-      <div style={{ marginTop: "20px" }}>
-        <h3>Recent Requests</h3>
+  // =========================
+  // REQUEST VIEW
+  // =========================
+  if (activeView === "requests") {
+    return (
+      <div style={{ padding: "20px" }}>
+        <button onClick={() => setActiveView("dashboard")}>
+          ⬅ Back
+        </button>
 
-        {recentRequests.length === 0 ? (
+        <h2>Legal Requests</h2>
+
+        {requests.length === 0 ? (
           <p>No requests found</p>
         ) : (
-          <ul>
-            {recentRequests.map((r) => (
-              <li key={r.id}>
-                <strong>{r.title}</strong> ({r.status || "pending"})
-              </li>
-            ))}
-          </ul>
+          requests.map((r) => (
+            <div key={r.id} style={box}>
+              <h3>{r.title}</h3>
+              <p>Status: {r.status}</p>
+              <p>{r.description}</p>
+              {r.response && (
+                <div style={{ color: "green" }}>
+                  <b>Response:</b> {r.response}
+                </div>
+              )}
+            </div>
+          ))
         )}
       </div>
-    </div>
-  );
+    );
+  }
 }
 
-// CARD COMPONENT
-function Card({ title, value }) {
+// =========================
+// CARD
+// =========================
+function Card({ title, value, onClick }) {
   return (
     <div
+      onClick={onClick}
       style={{
         padding: "10px",
         border: "1px solid #ddd",
         borderRadius: "8px",
         minWidth: "120px",
+        cursor: "pointer",
+        background: "#f9f9f9",
       }}
     >
       <h4>{title}</h4>
@@ -160,3 +190,11 @@ function Card({ title, value }) {
     </div>
   );
 }
+
+// STYLE
+const box = {
+  border: "1px solid #ddd",
+  padding: "10px",
+  marginTop: "10px",
+  borderRadius: "6px",
+};

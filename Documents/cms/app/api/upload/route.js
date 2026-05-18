@@ -7,38 +7,35 @@ export async function POST(req) {
     const formData = await req.formData();
     const file = formData.get("file");
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json(
-        { error: "No file uploaded" },
+        { error: "Invalid file" },
         { status: 400 }
       );
     }
 
-    // file name
-    const fileName = `${Date.now()}-${file.name}`;
+    const safeName = file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
+    const fileName = `${Date.now()}-${safeName}`;
 
-    // convert to buffer
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    // save path (public folder)
-    const uploadDir = path.join(process.cwd(), "public/uploads");
+    const uploadDir = path.join(
+      process.cwd(),
+      "public/uploads/contracts"
+    );
 
-    // ensure folder exists
     if (!fs.existsSync(uploadDir)) {
       fs.mkdirSync(uploadDir, { recursive: true });
     }
 
     const filePath = path.join(uploadDir, fileName);
 
-    // write file
     fs.writeFileSync(filePath, buffer);
 
-    // public URL
-    const url = `/uploads/${fileName}`;
-
     return NextResponse.json({
-      url,
+      name: file.name,
+      url: `/uploads/contracts/${fileName}`,
     });
 
   } catch (err) {

@@ -4,9 +4,6 @@ import { verifyAuth } from "../../../lib/auth";
 
 export async function POST(req) {
   try {
-    // =========================
-    // AUTH
-    // =========================
     const token = req.headers
       .get("authorization")
       ?.split(" ")[1];
@@ -19,6 +16,7 @@ export async function POST(req) {
     }
 
     const user = verifyAuth(token);
+    
 
     if (!user) {
       return NextResponse.json(
@@ -26,14 +24,20 @@ export async function POST(req) {
         { status: 401 }
       );
     }
-
-    // =========================
-    // BODY
-    // =========================
+    if (user.role !== "legal_officer") {
+      return NextResponse.json(
+        {
+          message:
+            "Only legal officers can create contracts",
+        },
+        { status: 403 }
+      );
+    }
+    
     const {
       title,
       description,
-      files,
+      files = [],
       request_id,
     } = await req.json();
 
@@ -51,19 +55,12 @@ export async function POST(req) {
       );
     }
 
-    // =========================
-    // GET REQUESTER ID
-    // =========================
+    // Get requester
     const requestResult = await db.query(
-      `
-      SELECT requester_id 
-      FROM contract_requests 
-      WHERE id = $1
-      `,
+      `SELECT requester_id FROM contract_requests WHERE id = $1`,
       [request_id]
     );
 
-    // IMPORTANT: validate request exists
     if (!requestResult.rows.length) {
       return NextResponse.json(
         { message: "Invalid request_id" },
@@ -71,17 +68,10 @@ export async function POST(req) {
       );
     }
 
-    const requester_id =
-      requestResult.rows[0].requester_id;
+    const requester_id = requestResult.rows[0].requester_id;
 
-    // =========================
-    // CREATE CONTRACT ID
-    // =========================
     const contractId = `CTR-${Date.now()}`;
 
-    // =========================
-    // INSERT CONTRACT
-    // =========================
     const result = await db.query(
       `
       INSERT INTO contracts (
@@ -93,30 +83,39 @@ export async function POST(req) {
         status,
         request_description,
         draft_content,
+        file,
         legal_officer_id,
         created_at,
         updated_at
       )
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),NOW())
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW(),NOW())
       RETURNING *
       `,
       [
         contractId,
         title,
         description || "",
-        requester_id, // ✅ from request table
+        requester_id,
         request_id,
         "draft",
         "",
-        JSON.stringify(files || []),
-        user.id, // ✅ legal officer from JWT
+        "",
+        JSON.stringify(files), // ✅ FIXED
+        user.id,
       ]
+    );
+
+    // remove request
+    await db.query(
+      `DELETE FROM contract_requests WHERE id = $1`,
+      [request_id]
     );
 
     return NextResponse.json({
       message: "Contract created",
       data: result.rows[0],
     });
+
   } catch (err) {
     console.error("CREATE CONTRACT ERROR:", err);
 
@@ -127,25 +126,40 @@ export async function POST(req) {
   }
 }
 
-// =========================
+//// ======================
 // GET CONTRACTS
-// =========================
-export async function GET() {
+// ======================
+export async function GET(req) {
   try {
     const result = await db.query(`
-      SELECT * 
-      FROM contracts 
+      SELECT
+        id,
+        contract_id,
+        title,
+        description,
+        status,
+        requester_id,
+        request_id,
+        legal_officer_id,
+        created_at,
+        updated_at
+      FROM contracts
       ORDER BY created_at DESC
     `);
 
     return NextResponse.json({
+      success: true,
       data: result.rows,
     });
+
   } catch (err) {
     console.error("GET CONTRACTS ERROR:", err);
 
     return NextResponse.json(
-      { message: "Server error" },
+      {
+        success: false,
+        message: "Server error",
+      },
       { status: 500 }
     );
   }

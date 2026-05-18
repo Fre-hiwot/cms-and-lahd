@@ -267,6 +267,14 @@ export default function LegalOfficerView() {
           data.data,
           ...prev,
         ]);
+        // REMOVE REQUEST FROM FRONTEND
+      setContracts((prev) =>
+        prev.filter(
+          (request) =>
+            String(request.id) !==
+            String(selectedRequestId)
+        )
+      );
 
         // RESET FORM
         setSelectedRequestId("");
@@ -282,27 +290,36 @@ export default function LegalOfficerView() {
 
   // =========================
   // FILE HANDLER
-  // =========================
-  const handleFileChange = (e) => {
-    const selected = Array.from(
-      e.target.files || []
-    );
+    
+    const handleFileChange = async (e) => {
+      const selected = Array.from(e.target.files || []);
+      if (!selected.length) return;
 
-    if (!selected.length) return;
+      const uploadedFiles = [];
 
-    const uploaded = selected.map(
-      (file) => ({
-        name: file.name,
-        url: URL.createObjectURL(file),
-      })
-    );
+      for (const file of selected) {
+        const formData = new FormData();
+        formData.append("file", file);
 
-    setFiles((prev) => [
-      ...prev,
-      ...uploaded,
-    ]);
-  };
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
 
+        const data = await res.json();
+
+        if (res.ok) {
+          uploadedFiles.push({
+            name: file.name,
+            url: data.url,
+          });
+        }
+      }
+
+      setFiles((prev) => [...prev, ...uploadedFiles]);
+    };
+
+    
   // =========================
   // HELPERS
   // =========================
@@ -357,6 +374,7 @@ export default function LegalOfficerView() {
       </div>
 
       {/* CONTRACT LIST */}
+
       {showContracts && (
         <div style={formBox}>
           <h3>📄 Stored Contracts</h3>
@@ -364,29 +382,63 @@ export default function LegalOfficerView() {
           {realContracts.length === 0 ? (
             <p>No contracts found</p>
           ) : (
-            realContracts.map(
-              (c, index) => (
+            realContracts.map((c, index) => {
+              const contractFiles = parseFiles(c.file);
+
+              return (
                 <div
                   key={`contract-${c.id}-${index}`}
                   style={box}
                 >
+                  <div
+  style={{
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+  }}
+>
                   <h3>{c.title}</h3>
 
-                  <p>
-                    {c.description}
-                  </p>
-
-                  <p>
-                    Status: {c.status}
-                  </p>
-
-                  <p>
-                    Request ID:{" "}
-                    {c.request_id}
-                  </p>
+                  <span
+                    style={{
+                      background: "#eef4ff",
+                      color: "#1d4ed8",
+                      padding: "4px 10px",
+                      borderRadius: "20px",
+                      fontSize: "12px",
+                      fontWeight: "bold",
+                    }}
+                  >
+                    Request ID: {c.request_id}
+                  </span>
                 </div>
-              )
-            )
+
+                <p>{c.description}</p>
+
+                <p>
+                  <b>Status:</b> {c.status}
+                </p>
+
+                  {contractFiles.length > 0 && (
+                    <div style={{ marginTop: "10px" }}>
+                      <b>📎 Contract Files:</b>
+
+                      {contractFiles.map((file, i) => (
+                        <div key={i}>
+                          <a
+                            href={getFileUrl(file)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {getFileName(file, i)}
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       )}
@@ -718,12 +770,12 @@ export default function LegalOfficerView() {
                 placeholder="Write comment..."
                 value={
                   comments[
-                    c.contract_id
+                    c.id
                   ] || ""
                 }
                 onChange={(e) =>
                   handleCommentChange(
-                    c.contract_id,
+                    c.id,
                     e.target.value
                   )
                 }
@@ -738,7 +790,7 @@ export default function LegalOfficerView() {
               <button
                 onClick={() =>
                   handleSave(
-                    c.contract_id
+                    c.id
                   )
                 }
                 style={{
@@ -752,7 +804,9 @@ export default function LegalOfficerView() {
         })
       )}
     </div>
+   
   );
+  
 }
 
 const box = {

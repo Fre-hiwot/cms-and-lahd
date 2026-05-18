@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import db from "../../../../lib/db";
-import { verifyToken } from "../../../../lib/auth";
+import { verifyAuth } from "../../../../lib/auth";
 
 // =========================
 // GET SINGLE REQUEST

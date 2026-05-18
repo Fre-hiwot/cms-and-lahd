@@ -24,12 +24,17 @@ export async function GET(req) {
       );
     }
 
-    const result = await pool.query(`
+      const result = await pool.query(`
       SELECT *
-      FROM contract_requests
-      ORDER BY created_at DESC
+      FROM contract_requests cr
+      WHERE NOT EXISTS (
+        SELECT 1
+        FROM contracts c
+        WHERE c.request_id = cr.id
+      )
+      ORDER BY cr.created_at DESC
     `);
-
+    
     return NextResponse.json({
       success: true,
       data: result.rows,

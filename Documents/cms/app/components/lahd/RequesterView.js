@@ -191,11 +191,11 @@ export default function RequesterView({ requests = [], user }) {
               <h3>{r.title}</h3>
 
               <div style={{ color: "gray", fontSize: "13px" }}>
-                🕒 Created:{" "}
+                 Created:{" "}
                 {r.created_at
                   ? new Date(r.created_at).toLocaleString()
                   : "No date"}{" "}
-                | 📌 Status: {r.status || "pending"}
+                |  Status: {r.status || "pending"}
               </div>
 
               <div dangerouslySetInnerHTML={{ __html: safeHTML }} />

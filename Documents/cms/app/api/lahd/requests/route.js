@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import pool from "../../../lib/db";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 
 // =========================
 // AUTH
@@ -18,7 +19,7 @@ function verifyToken(req) {
 }
 
 // =========================
-// GET LEGAL REQUESTS
+// GET REQUESTS
 // =========================
 export async function GET(req) {
   try {
@@ -31,22 +32,33 @@ export async function GET(req) {
       );
     }
 
-    const result = await pool.query(
-      `
+    const role = user.role; // IMPORTANT: from JWT
+
+    let query = `
       SELECT 
         id,
         advisory_id,
         title,
         description,
+        request_file,
         requester_id,
         status,
-        created_at
+        created_at,
+        response
       FROM legal_requests
-      WHERE requester_id = $1
-      ORDER BY created_at DESC
-      `,
-      [user.id]
-    );
+    `;
+
+    let params = [];
+
+    // 👇 REQUESTER ONLY SEES THEIR OWN REQUESTS
+    if (role === "requester") {
+      query += ` WHERE requester_id = $1`;
+      params.push(user.id);
+    }
+
+    query += ` ORDER BY created_at DESC`;
+
+    const result = await pool.query(query, params);
 
     return NextResponse.json({
       success: true,
@@ -64,7 +76,7 @@ export async function GET(req) {
 }
 
 // =========================
-// POST LEGAL REQUEST
+// POST REQUEST (USER CREATES REQUEST)
 // =========================
 export async function POST(req) {
   try {
@@ -78,26 +90,29 @@ export async function POST(req) {
     }
 
     const body = await req.json();
-    const { title, description } = body;
+    const { title, description, request_file } = body;
 
-    if (!title) {
+    if (!title?.trim()) {
       return NextResponse.json(
         { success: false, message: "Title required" },
         { status: 400 }
       );
     }
 
+    const advisory_id = crypto.randomUUID();
+
     const result = await pool.query(
       `
       INSERT INTO legal_requests
-      (advisory_id, title, description, requester_id, status)
+      ( title, description, request_file, requester_id, status)
       VALUES ($1, $2, $3, $4, $5)
       RETURNING *
       `,
       [
-        crypto.randomUUID(),
+        
         title,
         description || "",
+        JSON.stringify(request_file || []),
         user.id,
         "pending",
       ]
